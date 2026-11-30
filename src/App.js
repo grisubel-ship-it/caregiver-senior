@@ -60,6 +60,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AppInfoCard } from "@/components/AppInfoCard";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import {
   Dialog,
   DialogContent,
@@ -266,7 +267,7 @@ function Shell({ children }) {
         </div>
       </header>
       <TrialBanner />
-      <main className="max-w-4xl mx-auto px-5 py-6">{children}</main>
+      <main className="max-w-4xl mx-auto px-5 py-6"><UpdateBanner />{children}</main>
       <Toaster position="bottom-center" richColors closeButton />
     </div>
   );

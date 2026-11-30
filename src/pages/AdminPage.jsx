@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { AppVersionCard, CrashReportsCard } from "@/components/AdminDiagnostics";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const TOKEN_KEY = "cgsync.admin_token";
@@ -220,6 +221,8 @@ export default function AdminPage() {
           ))}
         </CardContent>
       </Card>
+      <AppVersionCard auth={auth} />
+      <CrashReportsCard auth={auth} onAuthError={logout} />
     </div>
   );
 }

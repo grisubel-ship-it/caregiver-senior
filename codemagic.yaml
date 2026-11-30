@@ -16,7 +16,7 @@ workflows:
         XCODE_SCHEME: "App"
         REACT_APP_BACKEND_URL: "https://app-release-config.emergent.host"
       node: 20
-      xcode: latest
+      xcode: 26.5
       cocoapods: default
     scripts:
       - name: Installa dipendenze

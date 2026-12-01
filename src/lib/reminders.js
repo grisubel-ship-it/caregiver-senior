@@ -28,7 +28,8 @@ const notifId = (rid, time) => {
   return Math.abs(h) % 2000000000 || 1;
 };
 
-const plugin = async () => (await import("@capacitor/local-notifications")).LocalNotifications;
+// Il plugin non va restituito da una funzione async (Capacitor intercetta .then)
+const loadModule = () => import("@capacitor/local-notifications");
 const ACTION_TYPE = "MED_DONE";
 
 const localDate = () => {
@@ -42,7 +43,7 @@ export const markTaken = async (reminderId, time) =>
 // Tasto "Fatto" nella notifica: segna nel diario il farmaco come dato. onResult(ok, already)
 export async function initReminderActions(onResult) {
   if (!isNative()) return null;
-  const LN = await plugin();
+  const { LocalNotifications: LN } = await loadModule();
   return LN.addListener("localNotificationActionPerformed", async ({ actionId, notification }) => {
     const { reminderId, time } = notification?.extra || {};
     if (actionId !== "done" || !reminderId) return;
@@ -58,7 +59,7 @@ export async function initReminderActions(onResult) {
 // Riprogramma sul telefono tutti i promemoria attivati qui, con i dati aggiornati dal server
 export async function syncReminders() {
   if (!isNative()) return;
-  const LN = await plugin();
+  const { LocalNotifications: LN } = await loadModule();
   const ids = enabledIds();
   const items = ids.length ? (await axios.get(`${API}/reminders`, { params: { ids: ids.join(",") } })).data : [];
   saveIds(items.map((r) => r.id));
@@ -116,7 +117,7 @@ async function expiryNotifications() {
 }
 
 async function ensurePermission() {
-  const LN = await plugin();
+  const { LocalNotifications: LN } = await loadModule();
   let { display } = await LN.checkPermissions();
   if (display !== "granted") ({ display } = await LN.requestPermissions());
   if (display !== "granted") return false;

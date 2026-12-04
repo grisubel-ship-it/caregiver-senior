@@ -58,6 +58,11 @@ export async function getOfferings() {
   try {
     const { Purchases } = await import("@revenuecat/purchases-capacitor");
     const result = await Purchases.getOfferings();
+    if (window.Capacitor?.getPlatform?.() === "ios") {
+      // Su iPhone cerca i due Product ID in tutte le offerte, partendo da quella corrente
+      const all = [result.current, ...Object.values(result.all || {})].filter(Boolean);
+      return { availablePackages: all.flatMap((o) => o.availablePackages || []) };
+    }
     return result.current || null;
   } catch (e) {
     console.error("[subscription] getOfferings", e);
@@ -124,12 +129,21 @@ export function hasLocalStorePro() {
   return Number(localStorage.getItem(RC_PRO_UNTIL_KEY) || 0) > Date.now();
 }
 
+// Product ID App Store Connect (iPhone)
+export const IOS_PRODUCTS = {
+  monthly: "it.belfo64caregiversenior.monthly2",
+  yearly: "it.belfo64caregiversenior.yearly2",
+};
+
 // Trova i pacchetti mensile/annuale dalle offerte RevenueCat
 export function pickPackages(offering) {
   const pkgs = offering?.availablePackages || [];
+  const ios = window.Capacitor?.getPlatform?.() === "ios";
+  const byId = (id) => pkgs.find((p) => p.product?.identifier === id);
   const find = (type, id) =>
     pkgs.find((p) => p.packageType === type) ||
     pkgs.find((p) => (p.product?.identifier || "").startsWith(id));
+  if (ios) return { monthly: byId(IOS_PRODUCTS.monthly), yearly: byId(IOS_PRODUCTS.yearly) };
   return { monthly: find("MONTHLY", "premium_monthly"), yearly: find("ANNUAL", "premium_yearly") };
 }
 

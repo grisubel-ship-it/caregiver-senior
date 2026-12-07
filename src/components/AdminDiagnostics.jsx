@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const SOURCES = { java: "Errore app", startup: "Chiusura rilevata", js: "Errore schermata" };
+const SOURCES = { java: "Errore app", startup: "Chiusura rilevata", js: "Errore schermata", rc: "Abbonamenti" };
 
 const CrashRow = ({ r, i }) => (
   <details className="rounded-lg border border-stone-200 p-3" data-testid={`crash-row-${i}`}>

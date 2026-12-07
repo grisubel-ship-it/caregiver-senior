@@ -15,5 +15,5 @@ const send = (text) => {
 export function installJsCrashReporter() {
   if (!isNative()) return;
   window.addEventListener("error", (e) => send(`${e.message}\n${e.filename}:${e.lineno}\n${e.error?.stack || ""}`));
-  window.addEventListener("unhandledrejection", (e) => send(`Promise: ${e.reason?.stack || e.reason}`));
+  window.addEventListener("unhandledrejection", (e) => send(`Promise: ${e.reason?.message || ""} ${e.reason?.code || ""}\n${e.reason?.stack || ""}\n${(() => { try { return JSON.stringify(e.reason); } catch { return String(e.reason); } })()}`));
 }

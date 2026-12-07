@@ -33,10 +33,20 @@ export function getAppUserId() {
 
 // Configura RevenueCat SDK (solo su native)
 let _rcConfigured = false;
+export let rcProblem = "";
+
+// Registra il motivo per cui gli abbonamenti non sono disponibili
+function reportRc(msg) {
+  rcProblem = msg;
+  axios.post(`${API}/crash-reports`, {
+    source: "rc", app_version: "", device: navigator.userAgent.slice(0, 200), report: msg.slice(0, 5000),
+  }).catch(() => {});
+}
+
 export async function configureRevenueCat() {
   if (!isNative() || _rcConfigured) return;
   if (!rcKey()) {
-    console.warn("[subscription] chiave RevenueCat non configurata per questa piattaforma — paywall in modalità demo");
+    reportRc("Chiave RevenueCat mancante per questa piattaforma");
     return;
   }
   try {
@@ -48,24 +58,28 @@ export async function configureRevenueCat() {
     });
     _rcConfigured = true;
   } catch (e) {
-    console.error("[subscription] Errore init RevenueCat", e);
+    reportRc(`Avvio RevenueCat non riuscito: ${e?.message || e}`);
   }
 }
 
 // Recupera le offerte da RevenueCat
 export async function getOfferings() {
-  if (!isNative() || !_rcConfigured) return null;
+  if (!isNative()) return null;
+  if (!_rcConfigured) return null;
   try {
     const { Purchases } = await import("@revenuecat/purchases-capacitor");
     const result = await Purchases.getOfferings();
-    if (window.Capacitor?.getPlatform?.() === "ios") {
-      // Su iPhone cerca i due Product ID in tutte le offerte, partendo da quella corrente
-      const all = [result.current, ...Object.values(result.all || {})].filter(Boolean);
-      return { availablePackages: all.flatMap((o) => o.availablePackages || []) };
+    // Cerca i piani in tutte le offerte, partendo da quella corrente
+    const all = [result.current, ...Object.values(result.all || {})].filter(Boolean);
+    const offering = { availablePackages: all.flatMap((o) => o.availablePackages || []) };
+    const ids = offering.availablePackages.map((p) => `${p.identifier}=${p.product?.identifier}`).join(", ");
+    const picked = pickPackages(offering);
+    if (!picked.monthly || !picked.yearly) {
+      reportRc(`Piani non trovati. Offerta corrente: ${result.current?.identifier || "nessuna"}. Pacchetti: ${ids || "nessuno"}`);
     }
-    return result.current || null;
+    return offering;
   } catch (e) {
-    console.error("[subscription] getOfferings", e);
+    reportRc(`Lettura offerte non riuscita: ${e?.code || ""} ${e?.message || e}`);
     return null;
   }
 }
@@ -144,7 +158,11 @@ export function pickPackages(offering) {
     pkgs.find((p) => p.packageType === type) ||
     pkgs.find((p) => (p.product?.identifier || "").startsWith(id));
   if (ios) return { monthly: byId(IOS_PRODUCTS.monthly), yearly: byId(IOS_PRODUCTS.yearly) };
-  return { monthly: find("MONTHLY", "premium_monthly"), yearly: find("ANNUAL", "premium_yearly") };
+  const byWord = (re) => pkgs.find((p) => re.test(p.product?.identifier || ""));
+  return {
+    monthly: find("MONTHLY", "pro:monthly") || byWord(/month/i),
+    yearly: find("ANNUAL", "pro:annual") || byWord(/annual|year/i),
+  };
 }
 
 // ID legato al telefono (sopravvive alla reinstallazione dell'app)

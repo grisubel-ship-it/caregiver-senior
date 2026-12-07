@@ -17,6 +17,7 @@ import {
   rememberStorePro,
   redeemConvention,
   pickPackages,
+  rcProblem,
 } from "@/lib/subscription";
 
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("it-IT") : "");
@@ -124,6 +125,7 @@ export default function ProPage() {
   const [params] = useSearchParams();
   const linkCode = (params.get("code") || "").toUpperCase();
   const [packages, setPackages] = useState({});
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const native = isNative();
   const locked = status && !status.access;
@@ -137,6 +139,8 @@ export default function ProPage() {
         setPackages(pickPackages(await getOfferings()));
       } catch (e) {
         console.warn("[Pro] RevenueCat non disponibile", e);
+      } finally {
+        setLoaded(true);
       }
     })();
   }, [refresh]);
@@ -204,6 +208,12 @@ export default function ProPage() {
           <div className="space-y-2">
             <PlanCard kind="yearly" pkg={packages.yearly} busy={busy} onBuy={handleBuy} />
             <PlanCard kind="monthly" pkg={packages.monthly} busy={busy} onBuy={handleBuy} />
+            {native && loaded && (!packages.monthly || !packages.yearly) && (
+              <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3" data-testid="plans-unavailable-msg">
+                Abbonamenti momentaneamente non disponibili dallo store. Riprova tra qualche minuto; se il problema resta, scrivici.
+                {rcProblem && <span className="block mt-1 text-amber-600 break-all">{rcProblem}</span>}
+              </p>
+            )}
             {!native && (
               <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md p-3" data-testid="web-billing-note">
                 L'abbonamento si attiva dall'app installata da Google Play o App Store.

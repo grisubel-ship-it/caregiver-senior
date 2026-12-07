@@ -158,10 +158,15 @@ export function pickPackages(offering) {
     pkgs.find((p) => p.packageType === type) ||
     pkgs.find((p) => (p.product?.identifier || "").startsWith(id));
   if (ios) return { monthly: byId(IOS_PRODUCTS.monthly), yearly: byId(IOS_PRODUCTS.yearly) };
-  const byWord = (re) => pkgs.find((p) => re.test(p.product?.identifier || ""));
+  const match = (re) =>
+    pkgs.find(
+      (p) =>
+        re.test(p.product?.identifier || "") ||
+        re.test(p.identifier || "")
+    );
   return {
-    monthly: find("MONTHLY", "pro:monthly") || byWord(/month/i),
-    yearly: find("ANNUAL", "pro:annual") || byWord(/annual|year/i),
+    monthly: find("MONTHLY", "pro:monthly") || match(/month|mensil/i),
+    yearly: find("ANNUAL", "pro:annual") || match(/annual|year|annual/i),
   };
 }
 

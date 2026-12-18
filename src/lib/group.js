@@ -18,6 +18,10 @@ export function ensureGroup() {
     creating = axios.post(`${API}/groups`).then(({ data }) => {
       setGroupCode(data.code);
       return data.code;
+    }).catch((e) => {
+      // Server non ancora aggiornato ai gruppi: si prosegue senza codice
+      if (e?.response?.status === 404) return "";
+      throw e;
     }).finally(() => { creating = null; });
   }
   return creating;
@@ -42,7 +46,8 @@ export function installGroupAuth() {
     if (!url.startsWith(API)) return config;
     const path = url.slice(API.length);
     if (OPEN_EXACT.includes(path) || OPEN.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`))) return config;
-    config.headers["X-Care-Group"] = await ensureGroup();
+    const code = await ensureGroup();
+    if (code) config.headers["X-Care-Group"] = code;
     return config;
   });
   axios.interceptors.response.use((r) => r, (err) => {

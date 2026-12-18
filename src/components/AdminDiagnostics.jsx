@@ -99,3 +99,33 @@ export const AppVersionCard = ({ auth }) => {
     </Card>
   );
 };
+
+export const LegacyGroupCard = ({ auth }) => {
+  const [info, setInfo] = useState(null);
+  const [code, setCode] = useState("");
+  useEffect(() => {
+    axios.get(`${API}/admin/legacy-group`, auth).then(({ data }) => setInfo(data)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!info?.exists) return null;
+  const reveal = async () => {
+    if (!window.confirm("Viene creato un nuovo codice per il gruppo di test: l'eventuale codice precedente smette di funzionare. Continuare?")) return;
+    try {
+      setCode((await axios.post(`${API}/admin/legacy-group/code`, {}, auth)).data.code);
+    } catch {
+      toast.error("Operazione non riuscita");
+    }
+  };
+  return (
+    <Card data-testid="legacy-group-card">
+      <CardHeader><CardTitle className="text-base">Dati precedenti ai gruppi di cura</CardTitle></CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <p className="text-stone-600">
+          Gli assistiti creati prima dei gruppi ({info.patients}) sono conservati in un gruppo di test. Per vederli, crea un codice e inseriscilo nell'app in Impostazioni → Gruppo di cura.
+        </p>
+        {code && <code className="block rounded-lg bg-stone-100 px-3 py-2 text-base tracking-wider font-semibold" data-testid="legacy-group-code">{code}</code>}
+        <Button variant="outline" onClick={reveal} data-testid="legacy-group-code-btn">Crea codice del gruppo di test</Button>
+      </CardContent>
+    </Card>
+  );
+};

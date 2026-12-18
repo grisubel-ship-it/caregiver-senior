@@ -60,6 +60,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AppInfoCard } from "@/components/AppInfoCard";
+import { GroupCard } from "@/components/GroupCard";
+import { installGroupAuth } from "@/lib/group";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import {
   Dialog,
@@ -101,6 +103,7 @@ const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 // Axios: timeout 15s + retry automatico su errori di rete/500/502/503/504
 // utile quando il backend si sta risvegliando dopo inattività
 axios.defaults.timeout = 15000;
+installGroupAuth();
 axios.interceptors.response.use(
   (r) => r,
   async (err) => {
@@ -1473,6 +1476,8 @@ function SettingsPage() {
           </p>
         </CardContent>
       </Card>
+
+      <GroupCard />
 
       <AppInfoCard />
 

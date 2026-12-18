@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { ChevronLeft, Crown, Check, Zap, RefreshCw, Ticket, Building2, Clock, Lock } from "lucide-react";
+import { ChevronLeft, Crown, Check, Zap, RefreshCw, Ticket, Building2, Clock, Lock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -57,7 +57,7 @@ function StatusCard({ status }) {
 
 function PlanCard({ kind, pkg, busy, onBuy }) {
   const yearly = kind === "yearly";
-  const price = pkg?.product?.priceString || (yearly ? "€49,90" : "€4,99");
+  const price = pkg?.product?.priceString || (isNative() ? "" : yearly ? "€49,90" : "€4,99");
   return (
     <Card className={yearly ? "border-teal-400 ring-2 ring-teal-100" : ""} data-testid={`plan-${kind}`}>
       <CardContent className="p-4 flex items-center justify-between gap-3">
@@ -67,7 +67,7 @@ function PlanCard({ kind, pkg, busy, onBuy }) {
             {yearly && <Badge className="bg-teal-600 hover:bg-teal-700">2 mesi gratis</Badge>}
           </div>
           <div className="text-sm text-stone-600 mt-0.5" data-testid={`plan-${kind}-price`}>
-            {price} {yearly ? "/ anno" : "/ mese"}
+            {price ? `${price} ${yearly ? "/ anno" : "/ mese"}` : "Prezzo mostrato dallo store"}
           </div>
           {pkg?.product?.introPrice?.price === 0 && (
             <div className="text-xs text-teal-700 font-medium mt-0.5" data-testid={`plan-${kind}-intro`}>
@@ -75,8 +75,9 @@ function PlanCard({ kind, pkg, busy, onBuy }) {
             </div>
           )}
         </div>
-        <Button onClick={() => onBuy(pkg)} disabled={busy || !pkg} className="bg-teal-600 hover:bg-teal-700 shrink-0" data-testid={`buy-${kind}-btn`}>
-          <Zap size={14} className="mr-1" /> Abbonati
+        <Button onClick={() => onBuy(pkg, kind)} disabled={!!busy} className="bg-teal-600 hover:bg-teal-700 shrink-0" data-testid={`buy-${kind}-btn`}>
+          {busy === kind ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Zap size={14} className="mr-1" />}
+          {busy === kind ? "Attendi…" : "Abbonati"}
         </Button>
       </CardContent>
     </Card>
@@ -85,7 +86,8 @@ function PlanCard({ kind, pkg, busy, onBuy }) {
 
 function ConventionCard({ onRedeemed, initialCode }) {
   const [code, setCode] = useState(initialCode || "");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
   const submit = async (e) => {
     e.preventDefault();
     if (code.trim().length < 3) return toast.error("Inserisci un codice valido");
@@ -126,7 +128,8 @@ export default function ProPage() {
   const linkCode = (params.get("code") || "").toUpperCase();
   const [packages, setPackages] = useState({});
   const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
   const native = isNative();
   const locked = status && !status.access;
   const premium = status && ["subscription", "convention"].includes(status.reason);
@@ -145,33 +148,61 @@ export default function ProPage() {
     })();
   }, [refresh]);
 
-  const handleBuy = async (pkg) => {
-    setBusy(true);
+  const fail = (msg) => {
+    console.warn("[Pro]", msg);
+    setNotice(msg);
+    toast.error(msg);
+  };
+
+  const handleBuy = async (pkg, kind) => {
+    setBusy(kind);
+    setNotice("");
     try {
+      if (!pkg) {
+        await configureRevenueCat();
+        const fresh = pickPackages(await getOfferings());
+        setPackages(fresh);
+        pkg = fresh[kind];
+        if (!pkg) {
+          return fail(native
+            ? `Abbonamento non disponibile dallo store in questo momento. Controlla la connessione e riprova.${rcProblem ? ` (${rcProblem})` : ""}`
+            : "L'abbonamento si attiva dall'app installata dallo store.");
+        }
+      }
       const info = await purchasePackage(pkg);
-      rememberStorePro(info);
-      toast.success("Abbonamento attivato!");
+      if (rememberStorePro(info)) toast.success("Abbonamento attivato!");
+      else toast.info("Acquisto registrato: l'attivazione può richiedere qualche minuto.");
       await refresh();
       setTimeout(refresh, 3000);
     } catch (err) {
-      if (!err?.userCancelled) toast.error("Acquisto non riuscito. Riprova.");
+      if (err?.userCancelled) {
+        console.log("[Pro] acquisto annullato dall'utente");
+        setNotice("Acquisto annullato. Nessun addebito effettuato.");
+        toast.info("Acquisto annullato");
+      } else fail(`Acquisto non riuscito. ${err?.message || "Riprova."}`);
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   };
 
   const handleRestore = async () => {
-    setBusy(true);
+    setBusy("restore");
+    setNotice("");
     try {
+      await configureRevenueCat();
       const info = await restorePurchases();
-      if (rememberStorePro(info)) {
+      if (!info) fail(`Ripristino non disponibile in questo momento.${rcProblem ? ` (${rcProblem})` : ""}`);
+      else if (rememberStorePro(info)) {
         toast.success("Abbonamento ripristinato");
         await refresh();
-      } else toast.info("Nessun abbonamento attivo trovato");
-    } catch {
-      toast.error("Ripristino non riuscito");
+      } else {
+        setNotice("Nessun abbonamento attivo trovato per questo account.");
+        toast.info("Nessun abbonamento attivo trovato");
+      }
+    } catch (err) {
+      fail(`Ripristino non riuscito. ${err?.message || "Riprova."}`);
     } finally {
-      setBusy(false);
+      setBusy("");
     }
   };
 
@@ -208,6 +239,11 @@ export default function ProPage() {
           <div className="space-y-2">
             <PlanCard kind="yearly" pkg={packages.yearly} busy={busy} onBuy={handleBuy} />
             <PlanCard kind="monthly" pkg={packages.monthly} busy={busy} onBuy={handleBuy} />
+            {notice && (
+              <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 break-words" data-testid="purchase-notice">
+                {notice}
+              </p>
+            )}
             {native && loaded && (!packages.monthly || !packages.yearly) && (
               <p className="text-xs text-amber-700 bg-amber-50 rounded-lg p-3" data-testid="plans-unavailable-msg">
                 Abbonamenti momentaneamente non disponibili dallo store. Riprova tra qualche minuto; se il problema resta, scrivici.
@@ -220,8 +256,8 @@ export default function ProPage() {
               </p>
             )}
             {native && (
-              <Button variant="ghost" size="sm" onClick={handleRestore} disabled={busy} className="w-full text-stone-600" data-testid="restore-purchases-btn">
-                <RefreshCw size={14} className="mr-1" /> Ripristina acquisti
+              <Button variant="ghost" size="sm" onClick={handleRestore} disabled={!!busy} className="w-full text-stone-600" data-testid="restore-purchases-btn">
+                <RefreshCw size={14} className={`mr-1 ${busy === "restore" ? "animate-spin" : ""}`} /> {busy === "restore" ? "Ripristino…" : "Ripristina acquisti"}
               </Button>
             )}
             <p className="text-[11px] text-stone-400 text-center">

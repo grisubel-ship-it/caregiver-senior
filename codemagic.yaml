@@ -21,6 +21,16 @@ workflows:
     scripts:
       - name: Installa dipendenze
         script: yarn install --network-timeout 600000
+      - name: Verifica chiave RevenueCat iOS
+        script: |
+          KEY="${REACT_APP_RC_IOS_KEY:-$(grep '^REACT_APP_RC_IOS_KEY=' .env.production | cut -d= -f2-)}"
+          case "$KEY" in appl_*) ;; *) echo "ERRORE: REACT_APP_RC_IOS_KEY mancante o non Apple (deve iniziare con appl_)"; exit 1;; esac
+          CODE=$(curl -s -o /tmp/rc.json -w "%{http_code}" "https://api.revenuecat.com/v1/subscribers/codemagic_check/offerings" -H "Authorization: Bearer $KEY" -H "X-Platform: ios")
+          [ "$CODE" = "200" ] || { echo "ERRORE: RevenueCat rifiuta la chiave iOS ($CODE)"; exit 1; }
+          for P in it.belfo64caregiversenior.monthly2 it.belfo64caregiversenior.yearly2; do
+            grep -q "\"$P\"" /tmp/rc.json || { echo "ERRORE: prodotto $P assente dalle offerte RevenueCat"; exit 1; }
+          done
+          echo "Chiave e prodotti RevenueCat iOS verificati"
       - name: Compila app web
         script: CI=false yarn build
       - name: Sincronizza progetto iOS

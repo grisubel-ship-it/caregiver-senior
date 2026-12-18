@@ -31,35 +31,44 @@ export function getAppUserId() {
   return id;
 }
 
-// Configura RevenueCat SDK (solo su native)
+// Configura RevenueCat SDK (solo su native, una sola volta)
 let _rcConfigured = false;
+let _rcConfiguring = null;
 export let rcProblem = "";
+const RC_PREFIX = { android: "goog_", ios: "appl_" };
 
 // Registra il motivo per cui gli abbonamenti non sono disponibili
 function reportRc(msg) {
   rcProblem = msg;
+  console.error("[RevenueCat]", msg);
   axios.post(`${API}/crash-reports`, {
     source: "rc", app_version: "", device: navigator.userAgent.slice(0, 200), report: msg.slice(0, 5000),
   }).catch(() => {});
 }
 
-export async function configureRevenueCat() {
-  if (!isNative() || _rcConfigured) return;
-  if (!rcKey()) {
-    reportRc("Chiave RevenueCat mancante per questa piattaforma");
-    return;
+async function doConfigure() {
+  const platform = window.Capacitor?.getPlatform?.();
+  const key = rcKey();
+  if (!key) return reportRc(`Chiave RevenueCat mancante per ${platform}`);
+  if (!key.startsWith(RC_PREFIX[platform])) {
+    return reportRc(`Chiave RevenueCat errata per ${platform}: deve iniziare con ${RC_PREFIX[platform]}`);
   }
   try {
     const { Purchases, LOG_LEVEL } = await import("@revenuecat/purchases-capacitor");
     await Purchases.setLogLevel({ level: LOG_LEVEL.INFO });
-    await Purchases.configure({
-      apiKey: rcKey(),
-      appUserID: getAppUserId(),
-    });
+    await Purchases.configure({ apiKey: key, appUserID: getAppUserId() });
     _rcConfigured = true;
+    rcProblem = "";
+    console.log("[RevenueCat] configurato per", platform);
   } catch (e) {
     reportRc(`Avvio RevenueCat non riuscito: ${e?.message || e}`);
   }
+}
+
+export async function configureRevenueCat() {
+  if (!isNative() || _rcConfigured) return;
+  if (!_rcConfiguring) _rcConfiguring = doConfigure().finally(() => { _rcConfiguring = null; });
+  return _rcConfiguring;
 }
 
 // Recupera le offerte da RevenueCat
@@ -69,6 +78,7 @@ export async function getOfferings() {
   try {
     const { Purchases } = await import("@revenuecat/purchases-capacitor");
     const result = await Purchases.getOfferings();
+    console.log("[RevenueCat] offerta corrente:", result.current?.identifier, "offerte:", Object.keys(result.all || {}));
     // Cerca i piani in tutte le offerte, partendo da quella corrente
     const all = [result.current, ...Object.values(result.all || {})].filter(Boolean);
     const offering = { availablePackages: all.flatMap((o) => o.availablePackages || []) };
@@ -79,7 +89,7 @@ export async function getOfferings() {
     }
     return offering;
   } catch (e) {
-    reportRc(`Lettura offerte non riuscita: ${e?.code || ""} ${e?.message || e}`);
+    reportRc(`Lettura offerte non riuscita: ${e?.code || ""} ${e?.message || e} ${e?.underlyingErrorMessage || ""}`);
     return null;
   }
 }
@@ -87,11 +97,34 @@ export async function getOfferings() {
 // Acquisto pacchetto
 export async function purchasePackage(pkg) {
   if (!isNative() || !_rcConfigured) {
-    throw new Error("L'acquisto è disponibile solo nell'app Android");
+    throw new Error(rcProblem || "Lo store non è disponibile in questo momento.");
   }
   const { Purchases } = await import("@revenuecat/purchases-capacitor");
-  const result = await Purchases.purchasePackage({ aPackage: pkg });
-  return result.customerInfo;
+  try {
+    console.log("[RevenueCat] acquisto avviato:", pkg?.product?.identifier);
+    const result = await Purchases.purchasePackage({ aPackage: pkg });
+    console.log("[RevenueCat] acquisto completato:", Object.keys(result.customerInfo?.entitlements?.active || {}));
+    return result.customerInfo;
+  } catch (e) {
+    if (!e?.userCancelled) {
+      reportRc(`Acquisto non riuscito (${pkg?.product?.identifier || "?"}): ${e?.code || ""} ${e?.message || e} ${e?.underlyingErrorMessage || ""}`);
+    }
+    throw e;
+  }
+}
+
+// Controlla sullo store se l'abbonamento è attivo (senza aspettare il server)
+export async function syncStorePro() {
+  if (!isNative()) return false;
+  try {
+    await configureRevenueCat();
+    if (!_rcConfigured) return false;
+    const { Purchases } = await import("@revenuecat/purchases-capacitor");
+    const { customerInfo } = await Purchases.getCustomerInfo();
+    return rememberStorePro(customerInfo);
+  } catch {
+    return false;
+  }
 }
 
 // Ripristina acquisti
@@ -133,8 +166,12 @@ export async function redeemConvention(code) {
 // Abbonamento attivo lato store (subito dopo l'acquisto, prima del webhook)
 const RC_PRO_UNTIL_KEY = "cgsync.rc_pro_until";
 export function rememberStorePro(customerInfo) {
-  const ent = customerInfo?.entitlements?.active?.pro_access;
-  if (!ent) return false;
+  const active = customerInfo?.entitlements?.active || {};
+  const ent = active.pro_access || Object.values(active)[0];
+  if (!ent) {
+    localStorage.removeItem(RC_PRO_UNTIL_KEY);
+    return false;
+  }
   const until = ent.expirationDate ? new Date(ent.expirationDate).getTime() : Date.now() + 864e5;
   localStorage.setItem(RC_PRO_UNTIL_KEY, String(until));
   return true;
@@ -158,15 +195,10 @@ export function pickPackages(offering) {
     pkgs.find((p) => p.packageType === type) ||
     pkgs.find((p) => (p.product?.identifier || "").startsWith(id));
   if (ios) return { monthly: byId(IOS_PRODUCTS.monthly), yearly: byId(IOS_PRODUCTS.yearly) };
-  const match = (re) =>
-    pkgs.find(
-      (p) =>
-        re.test(p.product?.identifier || "") ||
-        re.test(p.identifier || "")
-    );
+  const byWord = (re) => pkgs.find((p) => re.test(p.product?.identifier || ""));
   return {
-    monthly: find("MONTHLY", "pro:monthly") || match(/month|mensil/i),
-    yearly: find("ANNUAL", "pro:annual") || match(/annual|year|annual/i),
+    monthly: find("MONTHLY", "pro:monthly") || byWord(/month/i),
+    yearly: find("ANNUAL", "pro:annual") || byWord(/annual|year/i),
   };
 }
 

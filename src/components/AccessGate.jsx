@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import {
   fetchAccess,
   hasLocalStorePro,
+  syncStorePro,
+  configureRevenueCat,
   initAppUserId,
   consumeInstallReferrerCode,
   redeemConvention,
@@ -26,7 +28,10 @@ export function AccessProvider({ children }) {
     try {
       await initAppUserId();
       const data = await fetchAccess();
-      if (!data.access && hasLocalStorePro()) data.access = true;
+      if (!data.access && (hasLocalStorePro() || (await syncStorePro()))) {
+        data.access = true;
+        data.reason = "subscription";
+      }
       setStatus(data);
     } catch {
       // In caso di rete assente non blocchiamo l'utente
@@ -36,6 +41,7 @@ export function AccessProvider({ children }) {
   useEffect(() => {
     (async () => {
       await initAppUserId();
+      configureRevenueCat();
       const code = await consumeInstallReferrerCode();
       if (code) {
         try {

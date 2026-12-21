@@ -10,6 +10,17 @@ const OPEN = ["/admin", "/access", "/conventions", "/subscription", "/crash-repo
 export const getGroupCode = () => localStorage.getItem(KEY) || "";
 export const setGroupCode = (code) => localStorage.setItem(KEY, code);
 
+const CODE_RE = "[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){3}";
+export const isGroupCode = (v) => new RegExp(`^${CODE_RE}$`).test(v || "");
+export const inviteLink = (code) => `${process.env.REACT_APP_BACKEND_URL}/g/#${code}`;
+export const inviteText = (code) =>
+  `Ti invito nel gruppo di cura su Caregiver Senior. Tocca il link per entrare:\n${inviteLink(code)}\n\nCodice: ${code}`;
+// Riconosce https://…/g/#CODICE e caregiversync://g?k=CODICE
+export function parseGroupLink(url) {
+  const m = new RegExp(`(?:/g/?#|//g/?\\?k=)(${CODE_RE})`).exec(url || "");
+  return m ? m[1].toUpperCase() : null;
+}
+
 let creating = null;
 export function ensureGroup() {
   const code = getGroupCode();

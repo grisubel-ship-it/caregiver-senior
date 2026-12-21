@@ -87,12 +87,14 @@ export const AppVersionCard = ({ auth }) => {
     <Card data-testid="admin-version-card">
       <CardHeader><CardTitle className="text-base flex items-center gap-2"><Smartphone size={16} /> Avviso aggiornamento</CardTitle></CardHeader>
       <CardContent>
-        <p className="text-sm text-stone-500 mb-3">Chi ha una versione più vecchia di quella indicata vede l'avviso con il tasto "Aggiorna". Lascia vuoto per non mostrarlo.</p>
+        <p className="text-sm text-stone-500 mb-3">Chi ha una versione più vecchia di quella indicata vede l'avviso con il tasto "Aggiorna". Lascia vuoto per non mostrarlo. Chi è sotto la versione minima obbligatoria vede una schermata che blocca l'app finché non aggiorna.</p>
         <form onSubmit={save} className="grid sm:grid-cols-2 gap-3">
           {field("android_version", "Ultima versione Android", "es. 1.8.1")}
           {field("android_url", "Link Google Play", "https://play.google.com/…")}
           {field("ios_version", "Ultima versione iPhone", "es. 1.8.0")}
           {field("ios_url", "Link App Store", "https://apps.apple.com/…")}
+          {field("android_min_version", "Versione minima obbligatoria Android", "vuoto = nessun blocco")}
+          {field("ios_min_version", "Versione minima obbligatoria iPhone", "vuoto = nessun blocco")}
           <Button type="submit" className="sm:col-span-2" data-testid="admin-version-save-btn">Salva</Button>
         </form>
       </CardContent>
@@ -125,6 +127,31 @@ export const LegacyGroupCard = ({ auth }) => {
         </p>
         {code && <code className="block rounded-lg bg-stone-100 px-3 py-2 text-base tracking-wider font-semibold" data-testid="legacy-group-code">{code}</code>}
         <Button variant="outline" onClick={reveal} data-testid="legacy-group-code-btn">Crea codice del gruppo di test</Button>
+      </CardContent>
+    </Card>
+  );
+};
+
+const MIGRATION_STATUS = { migrated: "Spostato", refused_already_used: "Rifiutato: già usato", refused_target_has_premium: "Rifiutato: telefono già Premium" };
+
+export const IdMigrationsCard = ({ auth }) => {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    axios.get(`${API}/admin/id-migrations`, auth).then(({ data }) => setItems(data)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (items.length === 0) return null;
+  return (
+    <Card data-testid="admin-migrations-card">
+      <CardHeader><CardTitle className="text-base">Cambi di identificativo ({items.length})</CardTitle></CardHeader>
+      <CardContent className="space-y-2 text-sm" data-testid="admin-migrations-list">
+        {items.map((m, i) => (
+          <div key={`${m.created_at}-${i}`} className="rounded-lg border border-stone-200 p-3 flex flex-wrap items-center gap-2" data-testid={`admin-migration-row-${i}`}>
+            <span className="font-medium text-stone-800">{new Date(m.created_at).toLocaleString("it-IT")}</span>
+            <Badge variant={m.status === "migrated" ? "outline" : "destructive"}>{MIGRATION_STATUS[m.status] || m.status}</Badge>
+            <span className="text-stone-500 break-all">{m.from_id} → {m.to_id}</span>
+          </div>
+        ))}
       </CardContent>
     </Card>
   );

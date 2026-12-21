@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { parseGroupLink } from "@/lib/group";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +21,7 @@ const AccessContext = createContext({ status: null, refresh: () => {} });
 export const useAccess = () => useContext(AccessContext);
 
 const OPEN_PATHS = ["/pro", "/admin", "/privacy", "/supporto"];
-const isOpenPath = (p) => OPEN_PATHS.includes(p) || p.startsWith("/c/") || p === "/scarica";
+const isOpenPath = (p) => OPEN_PATHS.includes(p) || p.startsWith("/c/") || p === "/scarica" || p === "/g" || p === "/g/";
 
 export function AccessProvider({ children }) {
   const [status, setStatus] = useState(null);
@@ -148,6 +149,8 @@ export function DeepLinkHandler() {
     (async () => {
       const { App } = await import("@capacitor/app");
       handle = await App.addListener("appUrlOpen", ({ url }) => {
+        const group = parseGroupLink(url);
+        if (group) return navigate(`/g#${group}`);
         const code = parseCodeFromText(url);
         if (code) navigate(`/pro?code=${code}`);
       });

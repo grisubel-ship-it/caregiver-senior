@@ -62,7 +62,8 @@ import { Badge } from "@/components/ui/badge";
 import { AppInfoCard } from "@/components/AppInfoCard";
 import { GroupCard } from "@/components/GroupCard";
 import { installGroupAuth } from "@/lib/group";
-import { UpdateBanner } from "@/components/UpdateBanner";
+import { UpdateBanner, UpdateRequired } from "@/components/UpdateBanner";
+import GroupInvitePage from "@/pages/GroupInvitePage";
 import {
   Dialog,
   DialogContent,
@@ -270,7 +271,7 @@ function Shell({ children }) {
         </div>
       </header>
       <TrialBanner />
-      <main className="max-w-4xl mx-auto px-5 py-6"><UpdateBanner />{children}</main>
+      <main className="max-w-4xl mx-auto px-5 py-6"><UpdateRequired /><UpdateBanner />{children}</main>
       <Toaster position="bottom-center" richColors closeButton />
     </div>
   );
@@ -1526,6 +1527,7 @@ function App() {
           <Route path="/pro" element={<ProPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/c/:code" element={<CodeLandingPage />} />
+          <Route path="/g" element={<GroupInvitePage />} />
           <Route path="/scarica" element={<DownloadPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/supporto" element={<SupportPage />} />
